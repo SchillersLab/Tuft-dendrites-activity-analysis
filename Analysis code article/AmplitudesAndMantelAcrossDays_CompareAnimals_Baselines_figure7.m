@@ -1,0 +1,935 @@
+function AmplitudesAndMantelAcrossDays_CompareAnimals_Baselines_figure7
+    
+    clc; clear; close all;
+    mainFolder = '\\...\2ph Experiments\Analysis\Amplitudes\';
+    runnerNumber = 'Run83 - baselines final - N = 8';
+    excelPath = 'baselines comparisons.xlsx';
+    excelPathSR = 'baselines comparisons - SR.xlsx';
+    folderPath = fullfile(mainFolder, runnerNumber);
+    excelPath = fullfile(folderPath, excelPath);
+    excelPathSR = fullfile(folderPath, excelPathSR);
+    comparisonMatrix = [1 2]; xLabels = ["baselineBefore", "baselineAfter"];
+    mkNewFolder(folderPath);
+    tableSummaryResults = readtable(excelPath);
+    tableSummarySR = readtable(excelPathSR);
+    experimentsSR = table2array(tableSummarySR(:, 2:end));
+    experimentsSRPercentage = string(cellfun(@(x) [num2str(x*100) '%'], num2cell(experimentsSR), 'UniformOutput', false));
+
+    experimentsDirectories = table2array(tableSummaryResults(:, 2:end));
+    experimentsLabels = tableSummaryResults.Properties.VariableNames(2:end);
+    animalsNames = table2array(tableSummaryResults(:, 1));
+    animalsCount = size(experimentsDirectories, 1);
+
+    before_color = [0.72 0.72 0.72];
+    after_color = [0.4940 0.1840 0.5560];
+    currColors = [before_color; after_color];
+
+    expCount = size(experimentsDirectories, 1);
+    learningStagesCount = length(experimentsLabels);
+
+    % get the mean amplitude per mouse for these experiments (to later use
+    % in large and small events)
+    meanAmpPerMouse = MeanAmplitudePerMouse_AllExperiments(experimentsDirectories);
+    f_avg_amp = figure('Position', [100, 100, 2500, 1500]);
+    f_AUC = figure('Position', [100, 100, 2500, 1500]);
+    f_AUC_ROIRecruitment = figure('Position', [100, 100, 2500, 1500]);
+    f_perc_large = figure('Position', [100, 100, 2500, 1500]);
+    f_countPerTrial_large = figure('Position', [100, 100, 2500, 1500]);
+    f_countPerTrial_events = figure('Position', [100, 100, 2500, 1500]);
+    f_perc_small = figure('Position', [100, 100, 2500, 1500]);
+    f_countPerTrial_small = figure('Position', [100, 100, 2500, 1500]);
+    f_avg_percRecruitment = figure('Position', [100, 100, 2500, 1500]);
+    f_zeroSidePerc = figure('Position', [100, 100, 2500, 1500]);
+    f_zeroSideAvg = figure('Position', [100, 100, 2500, 1500]);
+
+    % for events count
+    f_eventsCount = figure('Position', [100, 100, 2500, 1500]);
+
+    % for mantel
+    f_percentages_mantel01 = figure('Position', [100, 100, 2500, 1500]);
+    f_percentages_mantel05 = figure('Position', [100, 100, 2500, 1500]);
+    f_count_mantel01 = figure('Position', [100, 100, 2500, 1500]);
+    f_count_mantel05 = figure('Position', [100, 100, 2500, 1500]);
+    f_values_mantel_all = figure('Position', [100, 100, 2500, 1500]);
+    f_values_mantel_sig01 = figure('Position', [100, 100, 2500, 1500]);
+    f_values_mantel_sig05 = figure('Position', [100, 100, 2500, 1500]);
+
+    pdfValueX = 0:0.05:3; % will be equivalent to df/f
+    pdfValueXROIRecruitment = 0:0.025:1; % will be % of ROIs recruited per event
+
+    for learningStageIndex = 1:length(xLabels)
+            amplitudesPerLearningStageAllMice.(char(xLabels(learningStageIndex))) = [];
+            avgROIsActivePerLearningStageAllMice.(char(xLabels(learningStageIndex))) = [];
+           
+    end
+    eventsCount_matrix = nan(animalsCount, length(xLabels));
+
+    for animalIndex = 1:animalsCount
+        for dayIndex = 1:learningStagesCount
+            animalField = string(animalsNames(animalIndex)); animalField = strrep(animalField, "-", "_");
+            dayField = char(experimentsLabels(dayIndex));
+            
+            % define structs to save amplitude values (per mouse per day)
+            allAmpValuesPerMousePerDay.(animalField).(dayField) = [];
+            allAmpValuesPerMousePerDay_MinusBaseline.(animalField).(dayField) = [];
+            % will have the values of large events for each animal for each
+            % day (array for each day)
+            largeAmpValuesPerMousePerDay_MinusBaseline.(animalField).(dayField) = [];
+            % will have the % of large events for each animal (array) (one
+            % value per day, an array per animal)
+            largeAmpPercPerMousePerDay_MinusBaseline.(animalField) = [];
+            % #per trial of large events per mouse per training day
+            largeAmpCountPerMousePerDay_MinusBaseline.(animalField) = [];
+            % frequency of large events (#large events/time)
+            largeAmpFreqPerMousePerDay_MinusBaseline.(animalField) = [];
+            % same as before but for small events
+            smallAmpValuesPerMousePerDay_MinusBaseline.(animalField).(dayField) = [];
+            smallAmpPercPerMousePerDay_MinusBaseline.(animalField) = [];
+            smallAmpCountPerMousePerDay_MinusBaseline.(animalField) = [];
+            smallAmpFreqPerMousePerDay_MinusBaseline.(animalField) = [];
+            % AUC per animal per day (array per animal, one val per day)
+            AUCPerMousePerDay_MinusBaseline.(animalField) = [];
+            % AVG amplitude per animal per day (array per animal, one val per day)
+            AvgPerMousePerDay_MinusBaseline.(animalField) = [];
+
+            % percentage of ROIs active in each event in each day per
+            % mouse (mouse.day.array of % of ROIs active)
+            percentageROIsActiveInEachDay.(animalField).(dayField) = [];
+            % average of previous --> for each mouse [] array of average
+            % ROI recruitment per day, one array for all experiments
+            percentageROIsActiveInEachDayAvg.(animalField) = [];
+
+            countEventsPerExperimentPerMouse.(animalField) = [];
+
+            % define struct to save y value of PDF for each day (df/f)
+            pdfValuesY_minusBaseline.(animalField).(dayField) = nan(1, length(pdfValueX));
+        
+            % define struct to save y value for PDF for ROI recruitment per
+            % event 
+            pdfValuesY_ROIRecruitment.(animalField).(dayField) = nan(1, length(pdfValueXROIRecruitment));
+            % AUC for ROI recruitment
+            AUCPerMousePerDay_ROIRecruitment.(animalField) = [];
+
+            % to save % of events that one side was 0 participation
+            ZeroParticipationEventsPercentagePerMousePerDay.(animalField) = [];
+            % save the amplitude
+            ZeroParticipationEventsAmplitudePerMousePerDay.(animalField) = [];
+
+            wholeHemiAllPercOtherSide.(animalField).(dayField) = [];
+            wholeHemiAvgPercOtherSide.(animalField) = [];
+            wholeHemiAvgAmp.(animalField) = [];
+
+            classifier_allEventsDataPerMousePerDay_MinusBaseline.(animalField).(dayField) = [];
+
+            SigEventsAmplitudePerMousePerDay01.(animalField).(dayField) = [];
+            SigEventsAmplitudePerMousePerDay05.(animalField).(dayField) = [];
+        end
+
+        % for mantel
+        count_eventsPerTrial.(char(animalField)) = [];
+        mantel_perc_sig01.(char(animalField)) = [];
+        mantel_countPerTrial_sig01.(char(animalField)) = [];
+        mantel_values_All_avg.(char(animalField)) = [];
+        mantel_values_Sig01_avg.(char(animalField)) = [];
+        mantel_perc_sig05.(char(animalField)) = [];
+        mantel_countPerTrial_sig05.(char(animalField)) = [];
+        mantel_values_Sig05_avg.(char(animalField)) = [];
+
+        % for large events
+        mantel_perc_sig01_LargeEvents.(char(animalField)) = [];
+        mantel_countPerTrial_sig01_LargeEvents.(char(animalField)) = [];
+        mantel_values_All_avg_LargeEvents.(char(animalField)) = [];
+        % for small events
+        mantel_perc_sig01_SmallEvents.(char(animalField)) = [];
+        mantel_countPerTrial_sig01_SmallEvents.(char(animalField)) = [];
+        mantel_values_All_avg_SmallEvents.(char(animalField)) = [];
+        
+        fields(animalIndex) = animalField;
+
+    end
+
+    
+    
+    figureWidth = 2500; figureHeight = 1500;
+    f_pdfs_all = figure('Position', [100, 100, figureWidth, figureHeight]); hold on; 
+    
+    for animalIndex = 1:animalsCount
+        
+        currDirectories = experimentsDirectories(animalIndex, :);
+        currMeanAmp = meanAmpPerMouse(animalIndex); 
+        animalField = string(animalsNames(animalIndex));
+        animalField = strrep(animalField, "-", "_");
+        animalsFields(animalIndex) = animalField;
+
+        % check how many experiments we have for this mouse
+        currCountExp = sum(~cellfun('isempty', currDirectories));
+         
+        figure (f_pdfs_all); nexttile; hold on; title("PDF of ", animalField);
+
+        f_pdf_mouse_dff = figure('Position', [100, 100, figureWidth, figureHeight]); hold on; title("PDF of ", animalField);
+        f_pdf_mouse_ROIRecruitment = figure('Position', [100, 100, figureWidth, figureHeight]); hold on; title("PDF of ", animalField);
+        f_histogram_mouse_dff = figure('Position', [100, 100, figureWidth, figureHeight]); hold on; title("PDF of ", animalField);
+        f_histogram_mouse_ROIRecruitment = figure('Position', [100, 100, figureWidth, figureHeight]); hold on; title("PDF of ", animalField);
+
+        mantel_perc_sig01.(char(fields(animalIndex))) = nan(1, length(xLabels));
+        mantel_countPerTrial_sig01.(char(fields(animalIndex))) = nan(1, length(xLabels));
+        mantel_perc_sig05.(char(fields(animalIndex))) = nan(1, length(xLabels));
+        mantel_countPerTrial_sig05.(char(fields(animalIndex))) = nan(1, length(xLabels));
+
+        f_histograms_SigMantelEventsAmplitude01 = figure('Position', [100, 100, figureWidth, figureHeight]); hold on; title("Amplitudes of sig (0.01) mantel events of ", animalField);
+        f_histograms_SigMantelEventsAmplitude05 = figure('Position', [100, 100, figureWidth, figureHeight]); hold on; title("Amplitudes of sig (0.05) mantel events of ", animalField);
+
+
+        for dayIndex = 1:learningStagesCount
+            
+            dayField = char(experimentsLabels(dayIndex));
+            currDirectory = currDirectories(dayIndex);
+            load(fullfile(char(currDirectory), 'allEventsTable.mat'));
+            currExpAmplitudes = allEventsTable.H;
+            % save how many events/trial each mouse had in each experiment
+            currCountEvents = length(currExpAmplitudes);
+            currTrialCount = countTrialsInFolder(char(currDirectory));
+            currEventsPerTrial = currCountEvents/currTrialCount;
+            countEventsPerExperimentPerMouse.(animalField) = [countEventsPerExperimentPerMouse.(animalField), currEventsPerTrial];
+
+
+            allAmpValuesPerMousePerDay.(animalField).(dayField) = currExpAmplitudes;
+            baselineToMinus = CalculateBaselineFromRunner(char(currDirectory));
+            currExpAmplitudes_minusBaseline = currExpAmplitudes - baselineToMinus;
+            allAmpValuesPerMousePerDay_MinusBaseline.(animalField).(dayField) = currExpAmplitudes_minusBaseline;
+            currPercROIsActive = CalculateROIsActiveInEachEvent(allEventsTable);
+            percentageROIsActiveInEachDay.(animalField).(dayField) = currPercROIsActive;
+            percentageROIsActiveInEachDayAvg.(animalField) = [percentageROIsActiveInEachDayAvg.(animalField), mean(currPercROIsActive)];
+            
+            % fill in the classifier data
+            classifier_allEventsDataPerMousePerDay_MinusBaseline.(animalField).(dayField).H = currExpAmplitudes_minusBaseline;
+            classifier_allEventsDataPerMousePerDay_MinusBaseline.(animalField).(dayField).Length = allEventsTable.event_end-allEventsTable.start;
+            classifier_allEventsDataPerMousePerDay_MinusBaseline.(animalField).(dayField).Recruitment = currPercROIsActive;
+            
+            amplitudesPerLearningStageAllMice.(char(xLabels(dayIndex))) = [amplitudesPerLearningStageAllMice.(char(xLabels(dayIndex))); currExpAmplitudes_minusBaseline];
+            avgROIsActivePerLearningStageAllMice.(char(xLabels(dayIndex))) = [avgROIsActivePerLearningStageAllMice.(char(xLabels(dayIndex))), currPercROIsActive];
+            eventsCount_matrix(animalIndex, dayIndex) = currEventsPerTrial;
+
+            figure (f_histogram_mouse_dff); nexttile; hold on
+            titleP = [animalsNames(animalIndex)+ " - day " + dayIndex];
+            histogram(currExpAmplitudes_minusBaseline, 'Normalization','probability', BinWidth=0.05, FaceColor=currColors(dayIndex,:));
+            xlabel('DF/F'); ylabel('Probability'); title(titleP);
+            xlim([0 3.5]); ylim([0 0.6]);
+
+            % average amplitude of all events of this experiment
+            AvgPerMousePerDay_MinusBaseline.(animalField) = [AvgPerMousePerDay_MinusBaseline.(animalField), mean(currExpAmplitudes_minusBaseline)];
+
+            % large and small amplitudes values based on <>mean amp
+            currLargeAmplitudes = currExpAmplitudes_minusBaseline(currExpAmplitudes_minusBaseline>=currMeanAmp);
+            currSmallAmplitudes = currExpAmplitudes_minusBaseline(currExpAmplitudes_minusBaseline<currMeanAmp);
+
+            currTime = currTrialCount*12;
+            largeAmpValuesPerMousePerDay_MinusBaseline.(animalField).(dayField) = currLargeAmplitudes;
+            largeAmpPercPerMousePerDay_MinusBaseline.(animalField) = [largeAmpPercPerMousePerDay_MinusBaseline.(animalField), length(currLargeAmplitudes)/currCountEvents];
+            largeAmpCountPerMousePerDay_MinusBaseline.(animalField) = [largeAmpCountPerMousePerDay_MinusBaseline.(animalField), length(currLargeAmplitudes)/currTrialCount];
+            largeAmpFreqPerMousePerDay_MinusBaseline.(animalField) = [largeAmpFreqPerMousePerDay_MinusBaseline.(animalField), length(currLargeAmplitudes)/currTime];
+            smallAmpValuesPerMousePerDay_MinusBaseline.(animalField).(dayField) = currSmallAmplitudes;
+            smallAmpPercPerMousePerDay_MinusBaseline.(animalField) = [smallAmpPercPerMousePerDay_MinusBaseline.(animalField), length(currSmallAmplitudes)/currCountEvents];
+            smallAmpCountPerMousePerDay_MinusBaseline.(animalField) = [smallAmpCountPerMousePerDay_MinusBaseline.(animalField), length(currSmallAmplitudes)/currTrialCount];
+            smallAmpFreqPerMousePerDay_MinusBaseline.(animalField) = [smallAmpFreqPerMousePerDay_MinusBaseline.(animalField), length(currSmallAmplitudes)/currTime];
+            
+            figure(f_histogram_mouse_ROIRecruitment); nexttile; hold on;
+            titleP = [animalsNames(animalIndex)+ " - day " + dayIndex];
+            histogram(currPercROIsActive, 'Normalization','probability', BinWidth=0.05, FaceColor=currColors(dayIndex,:));
+            xlabel('ROI recruitment (% ROIs active in each event'); ylabel('Probability'); title(titleP);
+            ylim([0 0.7]); 
+
+            % calculate the pdf for this experiment and save the values
+            % in y1
+            pd1 = fitdist(currExpAmplitudes_minusBaseline,'Kernel','Width', 0.05);
+            % find the index in pdfValueX array that seperates small from large events according to meanAmp
+            index = find(pdfValueX > currMeanAmp, 1); 
+            y1 = pdf(pd1,pdfValueX);
+            pdfValuesY_minusBaseline.(animalField).(dayField) = y1;
+            figure (f_pdfs_all);
+            plot(pdfValueX, y1, 'Color', currColors(dayIndex,:), 'LineWidth', 1.5);
+            xlabel('df/f'); ylabel('PDF kernel');
+
+            figure (f_pdf_mouse_dff);
+            plot(pdfValueX, y1, 'Color', currColors(dayIndex,:), 'LineWidth', 1.5);
+            xlabel('df/f'); ylabel('PDF kernel');
+
+            % calculate area under the curve for the PDF function
+            % starting from meanAmp+
+            currAUC = trapz(pdfValueX(index:end), y1(index:end));
+            AUCPerMousePerDay_MinusBaseline.(animalField) = [AUCPerMousePerDay_MinusBaseline.(animalField), currAUC];
+
+            % same as before but for ROI recruitment
+            pd1_recruitment = fitdist(currPercROIsActive','Kernel','Width', 0.01);
+            y1_recruitment = pdf(pd1_recruitment,pdfValueXROIRecruitment);
+            pdfValuesY_ROIRecruitment.(animalField).(dayField) = y1_recruitment;
+            figure (f_pdf_mouse_ROIRecruitment);
+            plot(pdfValueXROIRecruitment, y1_recruitment, 'Color', currColors(dayIndex,:), 'LineWidth', 1.5);
+            xlabel('% ROIs active in each event (ROI recruitment)'); ylabel('PDF kernel');
+            
+            % check area under the curve above 50% recruitment
+            index = find(pdfValueXROIRecruitment >= 0.5, 1);
+            currAUC_ROIRecruitment = trapz(pdfValueXROIRecruitment(index:end), y1_recruitment(index:end));
+            AUCPerMousePerDay_ROIRecruitment.(animalField) = [AUCPerMousePerDay_ROIRecruitment.(animalField), currAUC_ROIRecruitment];
+        
+            % get the experiment date as a label for later use in the
+            % figure
+            dir_txt = char(currDirectory);
+            slash_positions = strfind(dir_txt, '\'); % find the \ in the directory
+            start_index = slash_positions(8) + 1;
+            experimentsDates(animalIndex, dayIndex) =  string(dir_txt(start_index : start_index + 7));
+    
+            % find the rows where one side or the other = 0
+            rowIndexes = find(allEventsTable.roiPrecantageSide1 == 0 | allEventsTable.roiPrecantageSide2 == 0);
+            ZeroParticipationEventsPercentagePerMousePerDay.(animalField) = [ZeroParticipationEventsPercentagePerMousePerDay.(animalField), length(rowIndexes)/size(allEventsTable, 1)];
+            % save the amplitude
+            ZeroParticipationEventsAmplitudePerMousePerDay.(animalField) = [ZeroParticipationEventsAmplitudePerMousePerDay.(animalField), mean(currExpAmplitudes_minusBaseline(rowIndexes))];
+
+            % find rows where one side or the other = 1
+            indexes1 = find(allEventsTable.roiPrecantageSide1==1 | allEventsTable.roiPrecantageSide2==1);
+            % find percentage of other side for these events
+            percval1 = min(allEventsTable.roiPrecantageSide1(indexes1), allEventsTable.roiPrecantageSide2(indexes1));
+            % save all the percentages
+            wholeHemiAllPercOtherSide.(animalField).(dayField) = percval1;
+            % avg the percentages
+            wholeHemiAvgPercOtherSide.(animalField) = [wholeHemiAvgPercOtherSide.(animalField) mean(percval1)];
+            % save the average amplitudes
+            wholeHemiAvgAmp.(animalField) = [wholeHemiAvgAmp.(animalField) mean(currExpAmplitudes_minusBaseline(indexes1))];
+        
+            %% mantel things
+            % mantel pval<0.01
+            currSigEvents01 = allEventsTable(allEventsTable.MantelPval<0.01, :);
+            mantel_sig01_count = size(currSigEvents01, 1);
+            mantel_perc_sig01.(animalField)(dayIndex) = mantel_sig01_count/currCountEvents;
+            mantel_countPerTrial_sig01.(animalField)(dayIndex) = mantel_sig01_count/currTrialCount;
+            mantel_values_Sig01_avg.(animalField)(dayIndex) = mean(currSigEvents01.MantelOut);
+            currEventsAmpSigMantel01 = currSigEvents01.H-baselineToMinus;
+            SigEventsAmplitudePerMousePerDay01.(animalField).(dayField) = currEventsAmpSigMantel01;
+            % mantel pval<0.05
+            currSigEvents05 = allEventsTable(allEventsTable.MantelPval<0.05, :);
+            mantel_sig05_count = size(currSigEvents05, 1);
+            mantel_perc_sig05.(animalField)(dayIndex) = mantel_sig05_count/currCountEvents;
+            mantel_countPerTrial_sig05.(animalField)(dayIndex) = mantel_sig05_count/currTrialCount;
+            mantel_values_Sig05_avg.(animalField)(dayIndex) = mean(currSigEvents05.MantelOut);
+            currEventsAmpSigMantel05 = currSigEvents05.H-baselineToMinus;
+            SigEventsAmplitudePerMousePerDay05.(animalField).(dayField) = currEventsAmpSigMantel05;
+            % all mantel values, doesn't matter if significant or not
+            mantel_values_All_avg.(animalField)(dayIndex) = mean(allEventsTable.MantelOut);
+
+            clear 'allEventsTable.mat';
+        
+        end
+        figure (f_pdf_mouse_dff); legend(experimentsLabels,'FontSize',22);
+        titleS = char(["\" + animalField + "_PDFs"]);
+        mysave(f_pdf_mouse_dff, [folderPath, titleS]);
+        close(f_pdf_mouse_dff);
+
+        figure (f_pdfs_all); legend(experimentsLabels);
+    
+        figure (f_pdf_mouse_ROIRecruitment); legend(experimentsLabels,'FontSize',22);
+        titleS = char(["\" + animalField + "_PDFs_ROIRecruitment"]);
+        mysave(f_pdf_mouse_ROIRecruitment, [folderPath, titleS]);
+        close(f_pdf_mouse_ROIRecruitment);
+
+        figure(f_histogram_mouse_dff); 
+        titleS = char(["\" + animalField + "_histograms_dff"]);
+        mysave(f_histogram_mouse_dff, [folderPath, titleS]);
+        close(f_histogram_mouse_dff);
+
+        figure(f_histogram_mouse_ROIRecruitment); 
+        titleS = char(["\" + animalField + "_histograms_ROIRecruitment"]);
+        mysave(f_histogram_mouse_ROIRecruitment, [folderPath, titleS]);
+        close(f_histogram_mouse_ROIRecruitment);
+
+        % do plots
+
+        % create data points labels that include SR% and date of exp
+        currSR = string(experimentsSRPercentage(animalIndex , :));
+        xlabel_fig = strcat(currSR(1:currCountExp)', repmat(" - ", numel(currSR(1:currCountExp)), 1), experimentsDates(animalIndex, [1:currCountExp])');
+        xlabel_fig = strrep(xlabel_fig, '_', '-');
+        
+        x_data = experimentsSR(animalIndex, :);
+        x_data = x_data(~isnan(x_data));
+        xtitle = "Success rates %";
+        titleP = animalsNames(animalIndex);
+
+        figure(f_avg_amp); nexttile; hold on;
+        y_data = AvgPerMousePerDay_MinusBaseline.(animalField);
+        ytitle = "Average ampltiude of all events per mouse";
+        PlotSRAndYdata(x_data, y_data, xlabel_fig, xtitle, ytitle, titleP);
+
+        figure(f_AUC); nexttile; hold on;
+        y_data = AUCPerMousePerDay_MinusBaseline.(animalField);
+        ytitle = "AUC large events per mouse";
+        PlotSRAndYdata(x_data, y_data, xlabel_fig, xtitle, ytitle, titleP);
+
+        figure(f_AUC_ROIRecruitment); nexttile; hold on;
+        y_data = AUCPerMousePerDay_ROIRecruitment.(animalField);
+        ytitle = "AUC of above 50% ROI recruitment per mouse";
+        PlotSRAndYdata(x_data, y_data, xlabel_fig, xtitle, ytitle, titleP);
+
+        figure(f_avg_percRecruitment); nexttile; hold on;
+        y_data = percentageROIsActiveInEachDayAvg.(animalField);
+        ytitle = {'Average ROI recruitment','for all events per mouse'};
+        PlotSRAndYdata(x_data, y_data, xlabel_fig, xtitle, ytitle, titleP);
+
+        figure(f_perc_large); nexttile; hold on;
+        y_data = largeAmpPercPerMousePerDay_MinusBaseline.(animalField);
+        ytitle = {'% large events out of','all events per mouse'};
+        PlotSRAndYdata(x_data, y_data, xlabel_fig, xtitle, ytitle, titleP);
+
+        figure(f_countPerTrial_large); nexttile; hold on;
+        y_data = largeAmpCountPerMousePerDay_MinusBaseline.(animalField);
+        ytitle = {'# large events per trial','all events per mouse'};
+        PlotSRAndYdata(x_data, y_data, xlabel_fig, xtitle, ytitle, titleP);
+
+        figure(f_perc_small); nexttile; hold on;
+        y_data = smallAmpPercPerMousePerDay_MinusBaseline.(animalField);
+        ytitle = {'% small events out of','all events per mouse'};
+        PlotSRAndYdata(x_data, y_data, xlabel_fig, xtitle, ytitle, titleP);
+
+        figure(f_countPerTrial_small); nexttile; hold on;
+        y_data = smallAmpCountPerMousePerDay_MinusBaseline.(animalField);
+        ytitle = {'# small events per trial','all events per mouse'};
+        PlotSRAndYdata(x_data, y_data, xlabel_fig, xtitle, ytitle, titleP);
+
+        figure(f_zeroSidePerc); nexttile; hold on;
+        y_data = ZeroParticipationEventsPercentagePerMousePerDay.(animalField);
+        ytitle = {'% of events with 0','participation in either side'};
+        PlotSRAndYdata(x_data, y_data, xlabel_fig, xtitle, ytitle, titleP);
+
+        figure(f_zeroSideAvg); nexttile; hold on;
+        y_data = ZeroParticipationEventsAmplitudePerMousePerDay.(animalField);
+        ytitle = {'avg amplitude of events with','0 participation in either side'};
+        PlotSRAndYdata(x_data, y_data, xlabel_fig, xtitle, ytitle, titleP);
+
+        figure(f_eventsCount); nexttile; hold on;
+        y_data = countEventsPerExperimentPerMouse.(animalField);
+        ytitle = "Events Count Per Trial Per Mouse";
+        PlotSRAndYdata(x_data, y_data, xlabel_fig, xtitle, ytitle, titleP);
+
+        %% for mantel
+        % percentage of significant mantel events (pval<0.01)
+        figure(f_percentages_mantel01); nexttile; hold on;
+        y_data = mantel_perc_sig01.(char(fields(animalIndex)));
+        ytitle = "% mantel sig 0.01";
+        PlotSRAndYdata(x_data, y_data, xlabel_fig, xtitle, ytitle, titleP);
+
+         % percentage of significant mantel events (pval<0.05)
+        figure(f_percentages_mantel05); nexttile; hold on;
+        y_data = mantel_perc_sig05.(char(fields(animalIndex)));
+        ytitle = "% mantel sig 0.05";
+        PlotSRAndYdata(x_data, y_data, xlabel_fig, xtitle, ytitle, titleP);
+       
+        % percentage of significant mantel events (pval<0.01)
+        figure(f_count_mantel01); nexttile; hold on;
+        y_data = mantel_countPerTrial_sig01.(char(fields(animalIndex)));
+        ytitle = "# mantel sig 0.01 per trial";
+        PlotSRAndYdata(x_data, y_data, xlabel_fig, xtitle, ytitle, titleP);
+
+        figure(f_count_mantel05); nexttile; hold on;
+        y_data = mantel_countPerTrial_sig05.(char(fields(animalIndex)));
+        ytitle = "# mantel sig 0.05 per trial";
+        PlotSRAndYdata(x_data, y_data, xlabel_fig, xtitle, ytitle, titleP);
+
+      
+        figure(f_values_mantel_all); nexttile; hold on;
+        y_data = mantel_values_All_avg.(char(fields(animalIndex)));
+        ytitle = "Mantel per event - average values - all";
+        PlotSRAndYdata(x_data, y_data, xlabel_fig, xtitle, ytitle, titleP);
+
+        figure(f_values_mantel_sig01); nexttile; hold on;
+        y_data = mantel_values_Sig01_avg.(char(fields(animalIndex)));
+        ytitle = "Mantel per event - average values - sig01 only";
+        PlotSRAndYdata(x_data, y_data, xlabel_fig, xtitle, ytitle, titleP);
+
+        figure(f_values_mantel_sig05); nexttile; hold on;
+        y_data = mantel_values_Sig05_avg.(char(fields(animalIndex)));
+        ytitle = "Mantel per event - average values - sig05 only";
+        PlotSRAndYdata(x_data, y_data, xlabel_fig, xtitle, ytitle, titleP);
+
+
+    end
+    
+    mysave(f_avg_amp, [folderPath, char(["\allMiceAvgAmp"])]);
+    mysave(f_AUC, [folderPath, char(["\allMiceAUC"])]);
+    mysave(f_AUC_ROIRecruitment, [folderPath, char(["\allMiceAUCROIRecruitment"])]);
+    mysave(f_perc_large, [folderPath, char(["\allPercLarge"])]);
+    mysave(f_perc_small, [folderPath, char(["\allPercSmall"])]);
+    mysave(f_avg_percRecruitment, [folderPath, char(["\allMiceAvgRecruitment"])]);
+    mysave(f_pdfs_all, [folderPath, char(["\allMicePDFs"])]);
+    mysave(f_zeroSidePerc, [folderPath, char(["\f_zeroSidePerc"])]);
+    mysave(f_zeroSideAvg, [folderPath, char(["\f_zeroSideAvg"])]);
+    mysave(f_eventsCount, [folderPath, char(["\f_eventsCount"])]);
+    mysave(f_percentages_mantel01, [folderPath, char(["\f_percentages_mantel01"])]);
+    mysave(f_percentages_mantel05, [folderPath, char(["\f_percentages_mantel05"])]);
+    mysave(f_count_mantel01, [folderPath, char(["\f_count_mantel01"])]);
+    mysave(f_count_mantel05, [folderPath, char(["\f_count_mantel05"])]);
+    mysave(f_values_mantel_all, [folderPath, char(["\f_values_mantel_all"])]);
+    mysave(f_values_mantel_sig01, [folderPath, char(["\f_values_mantel_sig01"])]);
+    mysave(f_values_mantel_sig05, [folderPath, char(["\f_values_mantel_sig05"])]);
+    
+    close all;
+    save(fullfile(folderPath, 'workspace.mat'));
+
+    f_boxplots = figure('Position', [100, 100, 2500, 1500]);
+
+    nexttile; hold on;
+    AvgPerMousePerDay_matrix = cell2mat(struct2cell(AvgPerMousePerDay_MinusBaseline));
+    titleP = "Avg amplitude of all events across days";
+    coloredBoxTile(AvgPerMousePerDay_matrix, currColors, xLabels, titleP);
+
+    nexttile; hold on;
+    AUCPerMousePerDay_matrix = cell2mat(struct2cell(AUCPerMousePerDay_MinusBaseline));
+    titleP = "AUC large events of all events across days";
+    coloredBoxTile(AUCPerMousePerDay_matrix, currColors, xLabels, titleP);
+
+    nexttile; hold on;
+    AUCROIRecruitment_matrix = cell2mat(struct2cell(AUCPerMousePerDay_ROIRecruitment));
+    titleP = "AUC ROI recruitment > 50% of all events across days";
+    coloredBoxTile(AUCROIRecruitment_matrix, currColors, xLabels, titleP);
+
+    nexttile; hold on;
+    percROIActiveInEvent_matrix = cell2mat(struct2cell(percentageROIsActiveInEachDayAvg));
+    titleP = "% of active ROIs in each event - avg per mouse";
+    coloredBoxTile(percROIActiveInEvent_matrix, currColors, xLabels, titleP);
+
+    nexttile; hold on;
+    largeEventsPercentage_matrix = cell2mat(struct2cell(largeAmpPercPerMousePerDay_MinusBaseline));
+    titleP = "% of large events across days";
+    coloredBoxTile(largeEventsPercentage_matrix, currColors, xLabels, titleP);
+
+    nexttile; hold on;
+    smallEventsPercentage_matrix = cell2mat(struct2cell(smallAmpPercPerMousePerDay_MinusBaseline));
+    titleP = "% of small events across days";
+    coloredBoxTile(smallEventsPercentage_matrix, currColors, xLabels, titleP);
+    
+    mysave(f_boxplots, [folderPath, char(["\allMiceBoxPlots"])]);
+
+   
+    f_boxplots_filled = figure('Position', [100, 100, 2500, 1500]);
+    nexttile; hold on;
+    titleP = "Avg amplitude of all events across days";
+    coloredBoxTile_filled(AvgPerMousePerDay_matrix, currColors, xLabels, titleP);
+    nexttile; hold on;
+    coloredBoxTileFilled_withMean(AvgPerMousePerDay_matrix, currColors, xLabels, titleP);
+    nexttile; hold on;
+    titleP = "% of large events across days";
+    coloredBoxTile_filled(largeEventsPercentage_matrix*100, currColors, xLabels, titleP);
+    nexttile; hold on;
+    coloredBoxTileFilled_withMean(largeEventsPercentage_matrix*100, currColors, xLabels, titleP);
+    nexttile; hold on;
+    titleP = "% of active ROIs in each event - avg per mouse";
+    coloredBoxTile_filled(percROIActiveInEvent_matrix*100, currColors, xLabels, titleP);
+    nexttile; hold on;
+    coloredBoxTileFilled_withMean(percROIActiveInEvent_matrix*100, currColors, xLabels, titleP);
+    mysave(f_boxplots_filled, [folderPath, char(["\allMiceBoxPlotsFilled"])]);
+     
+    close all;
+    save(fullfile(folderPath, 'workspace.mat'));
+
+    %% histograms
+    
+    % calculate the average mean amplitude of matrix
+    % if we do regular mean then it will either average by rows or by
+    % columns and then this will give us different numbers
+    % instead we calculate the sum of all the elements in the array and
+    % then divide by #elements and this way we average across both rows
+    % and columns
+    sum_without_nan = nansum(AvgPerMousePerDay_matrix(:));
+    non_nan_mask = ~isnan(AvgPerMousePerDay_matrix);
+    num_non_nan_elements = sum(non_nan_mask(:));
+    meanAllEventsAllMiceAllStages = sum_without_nan/num_non_nan_elements;
+    save(fullfile(folderPath, 'workspace.mat'));
+
+   
+    close all;
+    save(fullfile(folderPath, 'workspace.mat'));
+   
+
+    %% figures for plots and histograms
+    
+    f_PDFS = figure('Position', [100, 100, 2500, 1500]);
+    f_Recruitment = figure('Position', [100, 100, 2500, 1500]);
+    
+    clear 'y1';
+    % calculate mean amplitude for all events for each learning stage
+    meansAmplitudesPerStage = nan(1, length(xLabels));
+    for learningStageIndex = 1:length(xLabels)
+        currField = char(xLabels(learningStageIndex));
+        meansAmplitudesPerStage(learningStageIndex) = mean(amplitudesPerLearningStageAllMice.(currField));
+        
+        figure(f_PDFS);
+        nexttile(learningStageIndex); hold on;
+        % calculate the pdf for each learning stage
+        pd1 = fitdist(amplitudesPerLearningStageAllMice.(currField),'Kernel','Width', 0.05);
+        y1.(currField) = [];
+        y1.(currField) = pdf(pd1,pdfValueX);
+        plot(pdfValueX, y1.(currField), 'Color', currColors(learningStageIndex,:), 'LineWidth', 1.5);
+        xlabel('DF/F'); ylabel('PDF'); title('All Events Of All Mice - PDF Kernel Distribution'); legend(currField);
+    
+        % overlay all PDFs
+        nexttile(length(xLabels)+1); hold on;
+        plot(pdfValueX, y1.(currField), 'Color', currColors(learningStageIndex,:), 'LineWidth', 1.5);
+        xlabel('DF/F'); ylabel('PDF'); title('All Events Of All Mice - PDF Kernel Distribution');
+        
+        % overlay all PDFs, same as before but will later zoom in for
+        % above mean amplitude threshold
+        nexttile(length(xLabels)+2); hold on;
+        plot(pdfValueX, y1.(currField), 'Color', currColors(learningStageIndex,:), 'LineWidth', 1.5);
+        xlabel('DF/F'); ylabel('PDF'); title('All Events Of All Mice - PDF Kernel Distribution, large events');
+    
+        % ROIs recruitment figure
+        figure(f_Recruitment);
+        nexttile(learningStageIndex); hold on;
+        histogram(avgROIsActivePerLearningStageAllMice.(currField), 'Normalization', 'probability', BinWidth=0.05, FaceColor=currColors(learningStageIndex,:));
+        title('histogram of ROIs recruitment of all mice - ', xLabels(dayIndex)); xlabel('% ROIs active'); ylabel('Probability');
+
+        
+    end
+  
+   
+    figure(f_PDFS);
+    nexttile(length(xLabels)+1); legend(xLabels);
+    nexttile(length(xLabels)+2); legend(xLabels);
+
+    % calculate the average mean amplitude of matrix
+    % if we do regular mean then it will either average by rows or by
+    % columns and then this will give us different numbers
+    % instead we calculate the sum of all the elements in the array and
+    % then divide by #elements and this way we average across both rows
+    % and columns
+    sum_without_nan = nansum(AvgPerMousePerDay_matrix(:));
+    non_nan_mask = ~isnan(AvgPerMousePerDay_matrix);
+    num_non_nan_elements = sum(non_nan_mask(:));
+    meanAllEventsAllMiceAllStages = sum_without_nan/num_non_nan_elements;
+    
+    figure(f_PDFS);
+    nexttile(length(xLabels)+2); legend(xLabels);
+    xlim([meanAllEventsAllMiceAllStages 3]);
+
+    % start comparison figures
+    f_histograms =  figure('Position', [100, 100, 2500, 1500]);
+    f_histogramsAndPDFs =   figure('Position', [100, 100, 2500, 1500]);
+
+    xlabelTitle = 'df/f'; ylabelTitle = 'Probability';
+    for rowIndex = 1:size(comparisonMatrix, 1)
+            field1_idx = comparisonMatrix(rowIndex, 1);
+            field1_chr = char(xLabels(field1_idx));
+            field2_idx = comparisonMatrix(rowIndex, 2);
+            field2_chr = char(xLabels(field2_idx));
+
+            figure(f_histograms);
+            nexttile; hold on;
+            histogram(amplitudesPerLearningStageAllMice.(field1_chr), 'Normalization', 'probability', BinWidth=0.05, FaceColor=currColors(field1_idx, :));
+            histogram(amplitudesPerLearningStageAllMice.(field2_chr), 'Normalization', 'probability', BinWidth=0.05, FaceColor=currColors(field2_idx, :));
+            title(['Histogram of all events of all mice - ', field1_chr, ' vs. ', field2_chr]);
+            xlabel(xlabelTitle); ylabel(ylabelTitle); 
+            legend({field1_chr, field2_chr});
+            xlim([0 2.2]);
+            % zoom in for above mean of all
+            nexttile; hold on;
+            histogram(amplitudesPerLearningStageAllMice.(field1_chr), 'Normalization', 'probability', BinWidth=0.05, FaceColor=currColors(field1_idx, :));
+            histogram(amplitudesPerLearningStageAllMice.(field2_chr), 'Normalization', 'probability', BinWidth=0.05, FaceColor=currColors(field2_idx, :));
+            title(['above mean of all events all stages - ', field1_chr, ' vs. ', field2_chr]);
+            xlabel(xlabelTitle); ylabel(ylabelTitle); 
+            legend({field1_chr, field2_chr});
+            xlim([meanAllEventsAllMiceAllStages 2.2]);               
+            ylim([0 0.06]);
+
+            figure(f_PDFS);
+            nexttile; hold on;
+            plot(pdfValueX, y1.(field1_chr), 'Color', currColors(field1_idx,:), 'LineWidth', 1.5);
+            plot(pdfValueX, y1.(field2_chr), 'Color', currColors(field2_idx,:), 'LineWidth', 1.5);
+            title(['PDFs of all events of all mice - ', field1_chr, ' vs. ', field2_chr]);
+            xlabel(xlabelTitle); ylabel(ylabelTitle); 
+            legend({field1_chr, field2_chr});
+            xlim([0 2.2]);
+            % zoom in for above mean of all
+            plot(pdfValueX, y1.(field1_chr), 'Color', currColors(field1_idx,:), 'LineWidth', 1.5);
+            plot(pdfValueX, y1.(field2_chr), 'Color', currColors(field2_idx,:), 'LineWidth', 1.5);
+            title(['above mean PDFs of all events of all mice - ', field1_chr, ' vs. ', field2_chr]);
+            xlabel(xlabelTitle); ylabel(ylabelTitle); 
+            legend({field1_chr, field2_chr});
+            xlim([meanAllEventsAllMiceAllStages 2.2]);            
+            figure(f_histogramsAndPDFs);
+            nexttile; hold on;
+            histogram(amplitudesPerLearningStageAllMice.(field1_chr), 'Normalization', 'pdf', BinWidth=0.05, FaceColor=currColors(field1_idx, :));
+            histogram(amplitudesPerLearningStageAllMice.(field2_chr), 'Normalization', 'pdf', BinWidth=0.05, FaceColor=currColors(field2_idx, :));
+            plot(pdfValueX, y1.(field1_chr), 'Color', currColors(field1_idx,:)*0.9, 'LineWidth', 1.5);
+            plot(pdfValueX, y1.(field2_chr), 'Color', currColors(field2_idx,:)*0.9, 'LineWidth', 1.5);
+            title(['Histograms and PDFs of all events of all mice - ', field1_chr, ' vs. ', field2_chr]);
+            xlabel(xlabelTitle); ylabel(ylabelTitle); 
+            legend({field1_chr, field2_chr});
+            xlim([0 2.2]);
+            ylim([0 8]);
+            figure(f_histogramsAndPDFs);
+            % zoom in
+            nexttile; hold on;
+            histogram(amplitudesPerLearningStageAllMice.(field1_chr), 'Normalization', 'pdf', BinWidth=0.05, FaceColor=currColors(field1_idx, :));
+            histogram(amplitudesPerLearningStageAllMice.(field2_chr), 'Normalization', 'pdf', BinWidth=0.05, FaceColor=currColors(field2_idx, :));
+            plot(pdfValueX, y1.(field1_chr), 'Color', currColors(field1_idx,:)*0.9, 'LineWidth', 1.5);
+            plot(pdfValueX, y1.(field2_chr), 'Color', currColors(field2_idx,:)*0.9, 'LineWidth', 1.5);
+            title(['Histograms and PDFs of all events of all mice - ', field1_chr, ' vs. ', field2_chr]);
+            xlabel(xlabelTitle); ylabel(ylabelTitle); 
+            legend({field1_chr, field2_chr});
+            xlim([meanAllEventsAllMiceAllStages 2.2]);
+            ylim([0 1.1]);
+
+
+            figure(f_Recruitment);
+            nexttile; hold on;
+            histogram(avgROIsActivePerLearningStageAllMice.(field1_chr), 'Normalization', 'probability', BinWidth=0.05, FaceColor=currColors(field1_idx,:));
+            histogram(avgROIsActivePerLearningStageAllMice.(field2_chr), 'Normalization', 'probability', BinWidth=0.05, FaceColor=currColors(field2_idx,:));
+            title(['Histogram of ROIs recruitment of all mice - '], [xLabels(field1_idx) + ' vs. ' + xLabels(field2_idx)]);
+            xlabel('% ROIs active'); ylabel('Probability');
+            
+            nexttile; hold on;
+            histogram(avgROIsActivePerLearningStageAllMice.(field1_chr), 'Normalization', 'probability', BinWidth=0.05, FaceColor=currColors(field1_idx,:));
+            histogram(avgROIsActivePerLearningStageAllMice.(field2_chr), 'Normalization', 'probability', BinWidth=0.05, FaceColor=currColors(field2_idx,:));
+            title(['50% < histogram of ROIs recruitment of all mice - '], [xLabels(field1_idx) + ' vs. ' + xLabels(field2_idx)]);
+            xlabel('% ROIs active'); ylabel('Probability');
+            xlim([0.5 1]);
+
+      
+           
+    end
+
+    % do PDFs for ROI recruitment
+    figure(f_Recruitment);
+    tileIdx = length(xLabels)+size(comparisonMatrix, 1)*2+1;
+    for learningStageIndex = 1:length(xLabels)
+        currField = char(xLabels(learningStageIndex));
+    
+        pd1_recruitment = fitdist(avgROIsActivePerLearningStageAllMice.(currField)','Kernel','Width', 0.01);
+        y1_recruitment_all.(currField) = [];
+        y1_recruitment_all.(currField) = pdf(pd1_recruitment,pdfValueXROIRecruitment);
+
+        % pdfs
+        nexttile(tileIdx); hold on;
+        plot(pdfValueXROIRecruitment, y1_recruitment_all.(currField), 'Color', currColors(learningStageIndex,:), 'LineWidth', 1.5);
+        title('PDFs of ROIs recruitment of all mice all stages'); xlabel('% ROIs active'); ylabel('Kernel density');
+
+        % overlay pdfs and zoom in
+        nexttile(tileIdx+1); hold on;
+        plot(pdfValueXROIRecruitment, y1_recruitment_all.(currField), 'Color', currColors(learningStageIndex,:), 'LineWidth', 1.5);
+        xlim([0.5 1]);
+        title({'PDFs of ROIs recruitment of all mice all stages','above 50% recruitment'});
+        xlabel('% ROIs active'); ylabel('Probability');
+    end
+    
+    figure(f_Recruitment);
+    nexttile; hold on;
+    titleP = "AUC ROI recruitment > 50% of all events across days";
+    coloredBoxTile(AUCROIRecruitment_matrix, currColors, xLabels, titleP);
+    nexttile; hold on;
+    titleP = "% of active ROIs in each event - avg per mouse";
+    coloredBoxTile(percROIActiveInEvent_matrix, currColors, xLabels, titleP);
+
+
+    figure(f_histograms);
+    % tile for average mean amplitude of each stage and for all
+    nexttile; hold on;
+    coloredBarTile(meansAmplitudesPerStage, currColors, xLabels, 'Average amplitude', 'Average amplitude of all events of all mice');
+    yline(meanAllEventsAllMiceAllStages,'--k', 'Mean Value');
+
+   
+    mysave(f_histograms, [folderPath, char(["\allMiceHistograms"])]);
+    mysave(f_PDFS, [folderPath, char(["\allMicePDFs"])]);
+    mysave(f_histogramsAndPDFs, [folderPath, char(["\allMiceHistogramsPDFs"])]);
+    mysave(f_Recruitment, [folderPath, char(["\allMiceRecruitment"])]);
+
+    close all;
+    save(fullfile(folderPath, 'workspace.mat'));
+
+    f_boxplots_mantelCountPerc = figure('Position', [100, 100, 2500, 1500]);
+    f_boxplots_mantelCountPerc_withlines = figure('Position', [100, 100, 2500, 1500]);
+
+    % percentage of significant mantel events pval<0.01 & normalized
+    figure(f_boxplots_mantelCountPerc);
+    nexttile; hold on;
+    perc_mantel_sig01_matrix = cell2mat(struct2cell(mantel_perc_sig01));
+    titleP = "% of sig mantel events p<0.01";
+    coloredBoxTile(perc_mantel_sig01_matrix, currColors, xLabels, titleP);
+    figure(f_boxplots_mantelCountPerc_withlines);
+    nexttile; hold on;
+    coloredBoxTile_withLines(perc_mantel_sig01_matrix, currColors, xLabels, titleP);
+    figure(f_boxplots_mantelCountPerc);
+    nexttile; hold on;
+    perc_mantel_sig01_matrix_normalized = perc_mantel_sig01_matrix ./ perc_mantel_sig01_matrix(:,1);
+    titleP = "ratio of change of % of sig mantel events p<0.01";
+    coloredBoxTile(perc_mantel_sig01_matrix_normalized, currColors, xLabels, titleP);
+    figure(f_boxplots_mantelCountPerc_withlines);
+    nexttile; hold on;
+    coloredBoxTile_withLines(perc_mantel_sig01_matrix_normalized, currColors, xLabels, titleP);
+
+
+    % percentage of significant mantel events pval<0.05 & normalized
+    figure(f_boxplots_mantelCountPerc);
+    nexttile; hold on;
+    perc_mantel_sig05_matrix = cell2mat(struct2cell(mantel_perc_sig05));
+    titleP = "% of sig mantel events p<0.05";
+    coloredBoxTile(perc_mantel_sig05_matrix, currColors, xLabels, titleP);
+    figure(f_boxplots_mantelCountPerc_withlines);
+    nexttile; hold on;
+    coloredBoxTile_withLines(perc_mantel_sig05_matrix, currColors, xLabels, titleP);
+    figure(f_boxplots_mantelCountPerc);
+    nexttile; hold on;
+    perc_mantel_sig05_matrix_normalized = perc_mantel_sig05_matrix ./ perc_mantel_sig05_matrix(:,1);
+    titleP = "ratio of change of % of sig mantel events p<0.05";
+    coloredBoxTile(perc_mantel_sig05_matrix_normalized, currColors, xLabels, titleP);
+    figure(f_boxplots_mantelCountPerc_withlines);
+    nexttile; hold on;
+    coloredBoxTile_withLines(perc_mantel_sig05_matrix_normalized, currColors, xLabels, titleP);
+    
+    % percentage of significant mantel events pval<0.05 & normalized bar
+    % plot
+    f_barplots_mantelCountPerc = figure('Position', [100, 100, 2500, 1500]);
+    figure(f_barplots_mantelCountPerc);
+    nexttile; hold on;
+    titleP = "% of sig mantel events p<0.05";
+    coloredBarDataPoints(perc_mantel_sig05_matrix*100, currColors, xLabels, titleP);
+    nexttile; hold on;
+    coloredBarDataPoints_withlines(perc_mantel_sig05_matrix*100, currColors, xLabels, titleP);
+    titleP = "ratio of change of % of sig mantel events p<0.05";
+    nexttile; hold on;
+    coloredBarDataPoints(perc_mantel_sig05_matrix_normalized, currColors, xLabels, titleP);
+    nexttile; hold on;
+    coloredBarDataPoints_withlines(perc_mantel_sig05_matrix_normalized, currColors, xLabels, titleP);
+    nexttile; hold on;
+    coloredBar_withSD(perc_mantel_sig05_matrix*100, currColors, xLabels, titleP);
+    mysave(f_barplots_mantelCountPerc, [folderPath, '/f_barplots_mantelCountPerc']);
+
+    % percentage of significant mantel events pval<0.05
+    f_boxplot_mantelCountPerc_filled = figure('Position', [100, 100, 2500, 1500]);
+    nexttile; hold on;
+    titleP = "% of sig mantel events p<0.05";
+    coloredBoxTile_filled(perc_mantel_sig05_matrix*100, currColors, xLabels, titleP);
+    nexttile; hold on;
+    coloredBoxTileFilled_withMean(perc_mantel_sig05_matrix*100, currColors, xLabels, titleP);
+    nexttile; hold on;
+    coloredBarDataPoints(perc_mantel_sig05_matrix*100, currColors, xLabels, titleP);
+    nexttile; hold on;
+    coloredBarDataPoints_withlines(perc_mantel_sig05_matrix*100, currColors, xLabels, titleP);
+    mysave(f_boxplot_mantelCountPerc_filled, [folderPath, '/f_boxplot_mantelCountPerc_filled']);
+
+    %ratio of change options mantel sig pval<0.05
+    f_boxplot_mantelCountPerc_filled_normalized = figure('Position', [100, 100, 2500, 1500]);
+    nexttile; hold on;
+    titleP = "ratio of change % of sig mantel events p<0.05";
+    coloredBoxTile_filled(perc_mantel_sig05_matrix_normalized, currColors, xLabels, titleP);
+    nexttile; hold on;
+    coloredBoxTileFilled_withMean(perc_mantel_sig05_matrix_normalized, currColors, xLabels, titleP);
+    nexttile; hold on;
+    coloredBarDataPoints(perc_mantel_sig05_matrix_normalized, currColors, xLabels, titleP);
+    nexttile; hold on;
+    coloredBarDataPoints_withlines(perc_mantel_sig05_matrix_normalized, currColors, xLabels, titleP);
+    mysave(f_boxplot_mantelCountPerc_filled_normalized, [folderPath, '/f_boxplot_mantelCountPerc_filled_normalized']);
+
+    % count/trial of significant mantel events pval<0.01 & normalized
+    figure(f_boxplots_mantelCountPerc);
+    nexttile; hold on;
+    count_mantel_sig01_matrix = cell2mat(struct2cell(mantel_countPerTrial_sig01));
+    titleP = "# sig mantel events p<0.01 per trial";
+    coloredBoxTile(count_mantel_sig01_matrix, currColors, xLabels, titleP);
+    figure(f_boxplots_mantelCountPerc_withlines);
+    nexttile; hold on;
+    coloredBoxTile_withLines(count_mantel_sig01_matrix, currColors, xLabels, titleP);
+    figure(f_boxplots_mantelCountPerc);
+    nexttile; hold on;
+    count_mantel_sig01_matrix_normalized = count_mantel_sig01_matrix ./ count_mantel_sig01_matrix(:,1);
+    titleP = "ratio of change of # sig mantel events p<0.01 per trial";
+    coloredBoxTile(count_mantel_sig01_matrix_normalized, currColors, xLabels, titleP);
+    figure(f_boxplots_mantelCountPerc_withlines);
+    nexttile; hold on;
+    coloredBoxTile_withLines(count_mantel_sig01_matrix_normalized, currColors, xLabels, titleP);
+
+     % count/trial of significant mantel events pval<0.05 & normalized
+    figure(f_boxplots_mantelCountPerc);
+    nexttile; hold on;
+    count_mantel_sig05_matrix = cell2mat(struct2cell(mantel_countPerTrial_sig05));
+    titleP = "# sig mantel events p<0.05 per trial";
+    coloredBoxTile(count_mantel_sig05_matrix, currColors, xLabels, titleP);
+    figure(f_boxplots_mantelCountPerc_withlines);
+    nexttile; hold on;
+    coloredBoxTile_withLines(count_mantel_sig05_matrix, currColors, xLabels, titleP);
+    figure(f_boxplots_mantelCountPerc);
+    nexttile; hold on;
+    count_mantel_sig05_matrix_normalized = count_mantel_sig05_matrix ./ count_mantel_sig05_matrix(:,1);
+    titleP = "ratio of change of # sig mantel events p<0.05 per trial";
+    coloredBoxTile(count_mantel_sig05_matrix_normalized, currColors, xLabels, titleP);
+    figure(f_boxplots_mantelCountPerc_withlines);
+    nexttile; hold on;
+    coloredBoxTile_withLines(count_mantel_sig05_matrix_normalized, currColors, xLabels, titleP);
+
+    mysave(f_boxplots_mantelCountPerc, [folderPath, '/f_boxplots_mantelCountPerc_AllMice']);
+    mysave(f_boxplots_mantelCountPerc_withlines, [folderPath, '/f_boxplots_mantelCountPerc_withlines_AllMice']);
+
+    close all;
+    save(fullfile(folderPath, 'workspace.mat'));
+
+    f_boxplots_mantelValues = figure('Position', [100, 100, 2500, 1500]);
+
+    nexttile; hold on;
+    mantel_values_All_avg_matrix = cell2mat(struct2cell(mantel_values_All_avg));
+    titleP = "average mantel value - all events";
+    coloredBoxTile(mantel_values_All_avg_matrix, currColors, xLabels, titleP);
+    nexttile; hold on;
+    coloredBoxTile_withLines(mantel_values_All_avg_matrix, currColors, xLabels, titleP);
+
+    nexttile; hold on;
+    mantel_values_Sig01_avg_matrix = cell2mat(struct2cell(mantel_values_Sig01_avg));
+    titleP = "average mantel value - sig events 0.01";
+    coloredBoxTile(mantel_values_Sig01_avg_matrix, currColors, xLabels, titleP);
+
+    nexttile; hold on;
+    mantel_values_Sig05_avg_matrix = cell2mat(struct2cell(mantel_values_Sig05_avg));
+    titleP = "average mantel value - sig events 0.05";
+    coloredBoxTile(mantel_values_Sig05_avg_matrix, currColors, xLabels, titleP);
+    
+    mysave(f_boxplots_mantelValues, [folderPath, '/f_boxplots_mantelValues']);
+
+    %% large events figures
+    % with and without lines
+    f_boxplots_mantelLargeEvents = figure('Position', [100, 100, 2500, 1500]);
+    nexttile; hold on;
+    perc_mantel_sig01_matrix_largeEvents = cell2mat(struct2cell(mantel_perc_sig01_LargeEvents));
+    titleP = "% of sig mantel events p<0.01 out of large events";
+    coloredBoxTile(perc_mantel_sig01_matrix_largeEvents, currColors, xLabels, titleP);
+    nexttile; hold on;
+    coloredBoxTile_withLines(perc_mantel_sig01_matrix_largeEvents, currColors, xLabels, titleP);
+
+    nexttile; hold on;
+    count_mantel_sig01_matrix_largeEvents = cell2mat(struct2cell(mantel_countPerTrial_sig01_LargeEvents));
+    titleP = "# large sig mantel events p<0.01 per trial";
+    coloredBoxTile(count_mantel_sig01_matrix_largeEvents, currColors, xLabels, titleP);
+    nexttile; hold on;
+    coloredBoxTile_withLines(count_mantel_sig01_matrix_largeEvents, currColors, xLabels, titleP);
+
+    nexttile; hold on;
+    perc_mantel_sig05_matrix_largeEvents = cell2mat(struct2cell(mantel_perc_sig05_LargeEvents));
+    titleP = "% of sig mantel events p<0.05 out of large events";
+    coloredBoxTile(perc_mantel_sig05_matrix_largeEvents, currColors, xLabels, titleP);
+    nexttile; hold on;
+    coloredBoxTile_withLines(perc_mantel_sig05_matrix_largeEvents, currColors, xLabels, titleP);
+
+    nexttile; hold on;
+    count_mantel_sig05_matrix_largeEvents = cell2mat(struct2cell(mantel_countPerTrial_sig05_LargeEvents));
+    titleP = "# large sig mantel events p<0.05 per trial";
+    coloredBoxTile(count_mantel_sig05_matrix_largeEvents, currColors, xLabels, titleP);
+    nexttile; hold on;
+    coloredBoxTile_withLines(count_mantel_sig05_matrix_largeEvents, currColors, xLabels, titleP);
+
+    nexttile; hold on;
+    mantel_values_All_avg_matrix_largeEvents = cell2mat(struct2cell(mantel_values_All_avg_LargeEvents));
+    titleP = "average mantel value - large events";
+    coloredBoxTile(mantel_values_All_avg_matrix_largeEvents, currColors, xLabels, titleP);
+    nexttile; hold on;
+    coloredBoxTile_withLines(mantel_values_All_avg_matrix_largeEvents, currColors, xLabels, titleP);
+
+    mysave(f_boxplots_mantelLargeEvents, [folderPath, '/f_boxplots_mantelLargeEvents']);
+
+    close all;
+    save(fullfile(folderPath, 'workspace.mat'));
+    
+end
